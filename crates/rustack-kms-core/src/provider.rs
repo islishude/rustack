@@ -30,7 +30,8 @@ use rustack_kms_model::{
     },
     types::{
         AliasListEntry, DataKeySpec, EncryptionAlgorithmSpec, GrantListEntry, KeyListEntry,
-        KeyManagerType, KeyMetadata, KeySpec, KeyState, KeyUsageType, MessageType, OriginType, Tag,
+        KeyManagerType, KeyMetadata, KeySpec, KeyState, KeyUsageType, MessageType, OriginType,
+        SigningAlgorithmSpec, Tag,
     },
 };
 
@@ -39,6 +40,7 @@ use crate::{
     config::KmsConfig,
     crypto,
     key::{KeyMaterial, KmsKey},
+    ml_dsa,
     resolve::resolve_key_id,
     state::{AliasEntry, GrantEntry, KmsStore},
     validation,
@@ -678,21 +680,16 @@ impl RustackKms {
         validation::validate_key_enabled(&key)?;
         validation::validate_key_usage(&key, &KeyUsageType::SignVerify)?;
 
-        if !key.supports_signing_algorithm(&input.signing_algorithm) {
-            return Err(KmsError::with_message(
-                KmsErrorCode::InvalidKeyUsageException,
-                format!(
-                    "Algorithm {} is not supported for key {}",
-                    input.signing_algorithm.as_str(),
-                    key.key_id
-                ),
-            ));
-        }
+        validation::validate_signing_algorithm(&key, &input.signing_algorithm)?;
+        let message_type = input.message_type.as_ref().unwrap_or(&MessageType::Raw);
 
         let sig = match &key.key_material {
             KeyMaterial::Rsa {
                 private_key_der, ..
-            } => crypto::rsa_sign(private_key_der, &input.message, &input.signing_algorithm)?,
+            } => {
+                validation::reject_external_mu_for_rsa(message_type)?;
+                crypto::rsa_sign(private_key_der, &input.message, &input.signing_algorithm)?
+            }
             KeyMaterial::Ec {
                 private_key_der, ..
             } => crypto::ecdsa_sign(
@@ -700,9 +697,11 @@ impl RustackKms {
                 private_key_der,
                 &input.message,
                 &input.signing_algorithm,
-                // AWS defaults to RAW when MessageType is not specified.
-                &input.message_type.clone().unwrap_or(MessageType::Raw),
+                message_type,
             )?,
+            KeyMaterial::MlDsa { seed, .. } => {
+                ml_dsa::sign(&key.key_spec, seed, &input.message, message_type)?
+            }
             _ => {
                 return Err(KmsError::with_message(
                     KmsErrorCode::InvalidKeyUsageException,
@@ -724,21 +723,36 @@ impl RustackKms {
         validation::validate_key_enabled(&key)?;
         validation::validate_key_usage(&key, &KeyUsageType::SignVerify)?;
 
+        if matches!(&key.key_material, KeyMaterial::MlDsa { .. })
+            || input.signing_algorithm == SigningAlgorithmSpec::MlDsaShake256
+        {
+            validation::validate_signing_algorithm(&key, &input.signing_algorithm)?;
+        }
+        let message_type = input.message_type.as_ref().unwrap_or(&MessageType::Raw);
         let valid = match &key.key_material {
-            KeyMaterial::Rsa { public_key_der, .. } => crypto::rsa_verify(
-                public_key_der,
-                &input.message,
-                &input.signature,
-                &input.signing_algorithm,
-            )?,
+            KeyMaterial::Rsa { public_key_der, .. } => {
+                validation::reject_external_mu_for_rsa(message_type)?;
+                crypto::rsa_verify(
+                    public_key_der,
+                    &input.message,
+                    &input.signature,
+                    &input.signing_algorithm,
+                )?
+            }
             KeyMaterial::Ec { public_key_der, .. } => crypto::ecdsa_verify(
                 &key.key_spec,
                 public_key_der,
                 &input.message,
                 &input.signature,
                 &input.signing_algorithm,
-                // AWS defaults to RAW when MessageType is not specified.
-                &input.message_type.clone().unwrap_or(MessageType::Raw),
+                message_type,
+            )?,
+            KeyMaterial::MlDsa { public_key_der, .. } => ml_dsa::verify(
+                &key.key_spec,
+                public_key_der,
+                &input.message,
+                &input.signature,
+                message_type,
             )?,
             _ => {
                 return Err(KmsError::with_message(
@@ -771,9 +785,9 @@ impl RustackKms {
         validation::validate_key_enabled(&key)?;
 
         let public_key_bytes = match &key.key_material {
-            KeyMaterial::Rsa { public_key_der, .. } | KeyMaterial::Ec { public_key_der, .. } => {
-                public_key_der.clone()
-            }
+            KeyMaterial::Rsa { public_key_der, .. }
+            | KeyMaterial::Ec { public_key_der, .. }
+            | KeyMaterial::MlDsa { public_key_der, .. } => public_key_der.clone(),
             _ => {
                 return Err(KmsError::with_message(
                     KmsErrorCode::InvalidKeyUsageException,

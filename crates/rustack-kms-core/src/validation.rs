@@ -3,7 +3,7 @@
 use rustack_kms_model::{
     error::{KmsError, KmsErrorCode},
     types::{
-        EncryptionAlgorithmSpec, KeySpec, KeyState, KeyUsageType, MacAlgorithmSpec,
+        EncryptionAlgorithmSpec, KeySpec, KeyState, KeyUsageType, MacAlgorithmSpec, MessageType,
         SigningAlgorithmSpec,
     },
 };
@@ -43,11 +43,14 @@ pub fn validate_key_spec_usage(spec: &KeySpec, usage: &KeyUsageType) -> Result<(
         | KeySpec::EccNistP384
         | KeySpec::EccNistP521
         | KeySpec::EccSecgP256k1
-        | KeySpec::EccNistEdwards25519 => *usage == KeyUsageType::SignVerify,
+        | KeySpec::EccNistEdwards25519
+        | KeySpec::MlDsa44
+        | KeySpec::MlDsa65
+        | KeySpec::MlDsa87 => *usage == KeyUsageType::SignVerify,
         KeySpec::Hmac224 | KeySpec::Hmac256 | KeySpec::Hmac384 | KeySpec::Hmac512 => {
             *usage == KeyUsageType::GenerateVerifyMac
         }
-        _ => false,
+        KeySpec::Sm2 => false,
     };
 
     if valid {
@@ -92,8 +95,37 @@ pub fn signing_algorithms_for_spec(spec: &KeySpec) -> Vec<SigningAlgorithmSpec> 
         }
         KeySpec::EccNistP384 => vec![SigningAlgorithmSpec::EcdsaSha384],
         KeySpec::EccNistP521 => vec![SigningAlgorithmSpec::EcdsaSha512],
+        KeySpec::MlDsa44 | KeySpec::MlDsa65 | KeySpec::MlDsa87 => {
+            vec![SigningAlgorithmSpec::MlDsaShake256]
+        }
         _ => vec![],
     }
+}
+
+pub(super) fn validate_signing_algorithm(
+    key: &KmsKey,
+    algorithm: &SigningAlgorithmSpec,
+) -> Result<(), KmsError> {
+    if key.supports_signing_algorithm(algorithm) {
+        return Ok(());
+    }
+    Err(KmsError::with_message(
+        KmsErrorCode::InvalidKeyUsageException,
+        format!(
+            "Algorithm {} is not supported for key {}",
+            algorithm.as_str(),
+            key.key_id
+        ),
+    ))
+}
+
+pub(super) fn reject_external_mu_for_rsa(message_type: &MessageType) -> Result<(), KmsError> {
+    if *message_type == MessageType::ExternalMu {
+        return Err(KmsError::validation(
+            "MessageType EXTERNAL_MU requires an ML-DSA key",
+        ));
+    }
+    Ok(())
 }
 
 /// Get supported MAC algorithms for a key spec + GENERATE_VERIFY_MAC usage.
