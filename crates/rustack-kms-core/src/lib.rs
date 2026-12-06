@@ -15,6 +15,7 @@ pub mod config;
 pub mod crypto;
 pub mod handler;
 pub mod key;
+mod ml_dsa;
 pub mod provider;
 pub mod resolve;
 pub mod state;

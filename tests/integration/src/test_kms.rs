@@ -100,6 +100,257 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires running server"]
+    async fn test_should_sign_and_verify_ml_dsa() -> Result<()> {
+        let client = kms_client();
+        let algorithm = SigningAlgorithmSpec::MlDsaShake256;
+        let usage = KeyUsageType::SignVerify;
+        for (spec, signature_len, public_key_len) in [
+            (KeySpec::MlDsa44, 2420, 1334),
+            (KeySpec::MlDsa65, 3309, 1974),
+            (KeySpec::MlDsa87, 4627, 2614),
+        ] {
+            let created = client
+                .create_key()
+                .key_spec(spec.clone())
+                .key_usage(usage.clone())
+                .send()
+                .await?;
+            let metadata = created.key_metadata().context("missing key metadata")?;
+            let arn = metadata.arn().context("missing key ARN")?;
+            let described = client.describe_key().key_id(arn).send().await?;
+            for metadata in [
+                metadata,
+                described.key_metadata().context("missing described key")?,
+            ] {
+                assert_eq!(metadata.key_spec(), Some(&spec));
+                assert_eq!(metadata.key_usage(), Some(&usage));
+                assert_eq!(
+                    metadata.signing_algorithms(),
+                    std::slice::from_ref(&algorithm)
+                );
+                assert_eq!(metadata.encryption_algorithms(), []);
+            }
+
+            let public = client.get_public_key().key_id(arn).send().await?;
+            assert_eq!(public.key_spec(), Some(&spec));
+            assert_eq!(public.key_usage(), Some(&usage));
+            assert_eq!(public.key_id(), Some(arn));
+            assert_eq!(
+                public.signing_algorithms(),
+                std::slice::from_ref(&algorithm)
+            );
+            assert_eq!(public.encryption_algorithms(), []);
+            assert_eq!(
+                public
+                    .public_key()
+                    .context("missing public key")?
+                    .as_ref()
+                    .len(),
+                public_key_len,
+            );
+
+            for (sign_type, verify_type, message) in [
+                (None, Some(MessageType::Raw), vec![42; 4096]),
+                (Some(MessageType::Raw), None, vec![42]),
+                (
+                    Some(MessageType::ExternalMu),
+                    Some(MessageType::ExternalMu),
+                    vec![42; 64],
+                ),
+            ] {
+                let message = Blob::new(message);
+                let signed = client
+                    .sign()
+                    .key_id(arn)
+                    .message(message.clone())
+                    .set_message_type(sign_type)
+                    .signing_algorithm(algorithm.clone())
+                    .send()
+                    .await?;
+                let signature = signed.signature().context("missing ML-DSA signature")?;
+                assert_eq!(signature.as_ref().len(), signature_len);
+                assert_eq!(signed.key_id(), Some(arn));
+                assert_eq!(signed.signing_algorithm(), Some(&algorithm));
+
+                let verified = client
+                    .verify()
+                    .key_id(arn)
+                    .message(message.clone())
+                    .set_message_type(verify_type.clone())
+                    .signature(signature.clone())
+                    .signing_algorithm(algorithm.clone())
+                    .send()
+                    .await?;
+                assert!(verified.signature_valid());
+                assert_eq!(verified.signing_algorithm(), Some(&algorithm));
+
+                let altered_message = Blob::new(vec![43; message.as_ref().len()]);
+                let malformed_signature = Blob::new(vec![0]);
+                assert_invalid_ml_dsa_signature(
+                    &client,
+                    arn,
+                    altered_message,
+                    signature.clone(),
+                    verify_type.clone(),
+                )
+                .await;
+                assert_invalid_ml_dsa_signature(
+                    &client,
+                    arn,
+                    message,
+                    malformed_signature,
+                    verify_type,
+                )
+                .await;
+            }
+        }
+        Ok(())
+    }
+
+    async fn assert_invalid_ml_dsa_signature(
+        client: &aws_sdk_kms::Client,
+        key_id: &str,
+        message: Blob,
+        signature: Blob,
+        message_type: Option<MessageType>,
+    ) {
+        let error = client
+            .verify()
+            .key_id(key_id)
+            .message(message)
+            .set_message_type(message_type)
+            .signature(signature)
+            .signing_algorithm(SigningAlgorithmSpec::MlDsaShake256)
+            .send()
+            .await
+            .expect_err("Verify accepted an invalid ML-DSA signature");
+        assert_eq!(
+            error
+                .as_service_error()
+                .and_then(ProvideErrorMetadata::code),
+            Some("KMSInvalidSignatureException"),
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires running server"]
+    async fn test_should_reject_invalid_ml_dsa_key_usage() {
+        let client = kms_client();
+        for usage in [None, Some(KeyUsageType::EncryptDecrypt)] {
+            let error = client
+                .create_key()
+                .key_spec(KeySpec::MlDsa44)
+                .set_key_usage(usage)
+                .send()
+                .await
+                .expect_err("CreateKey accepted an invalid ML-DSA key usage");
+            assert_eq!(
+                error
+                    .as_service_error()
+                    .and_then(ProvideErrorMetadata::code),
+                Some("InvalidKeyUsageException"),
+            );
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires running server"]
+    async fn test_should_reject_invalid_ml_dsa_sign_and_verify_requests() -> Result<()> {
+        let client = kms_client();
+        let created = client
+            .create_key()
+            .key_spec(KeySpec::MlDsa44)
+            .key_usage(KeyUsageType::SignVerify)
+            .send()
+            .await?;
+        let key_id = created
+            .key_metadata()
+            .context("missing key metadata")?
+            .key_id();
+        let ml_dsa = SigningAlgorithmSpec::MlDsaShake256;
+        for (message_type, len, algorithm, expected) in [
+            (MessageType::Raw, 0, ml_dsa.clone(), "ValidationException"),
+            (
+                MessageType::Raw,
+                4097,
+                ml_dsa.clone(),
+                "ValidationException",
+            ),
+            (
+                MessageType::ExternalMu,
+                63,
+                ml_dsa.clone(),
+                "ValidationException",
+            ),
+            (
+                MessageType::ExternalMu,
+                65,
+                ml_dsa.clone(),
+                "ValidationException",
+            ),
+            (MessageType::Digest, 64, ml_dsa, "ValidationException"),
+            (
+                MessageType::Raw,
+                1,
+                SigningAlgorithmSpec::EcdsaSha256,
+                "InvalidKeyUsageException",
+            ),
+        ] {
+            let message = Blob::new(vec![42; len]);
+            let sign_error = client
+                .sign()
+                .key_id(key_id)
+                .message(message.clone())
+                .message_type(message_type.clone())
+                .signing_algorithm(algorithm.clone())
+                .send()
+                .await
+                .expect_err("Sign accepted an invalid ML-DSA request");
+            let verify_error = client
+                .verify()
+                .key_id(key_id)
+                .message(message)
+                .message_type(message_type)
+                .signing_algorithm(algorithm)
+                .signature(Blob::new(vec![0; 2420]))
+                .send()
+                .await
+                .expect_err("Verify accepted an invalid ML-DSA request");
+            assert_eq!(
+                sign_error
+                    .as_service_error()
+                    .and_then(ProvideErrorMetadata::code),
+                Some(expected),
+            );
+            assert_eq!(
+                verify_error
+                    .as_service_error()
+                    .and_then(ProvideErrorMetadata::code),
+                Some(expected),
+            );
+        }
+        for signature_len in [0, 6145] {
+            let error = client
+                .verify()
+                .key_id(key_id)
+                .message(Blob::new(b"message"))
+                .signing_algorithm(SigningAlgorithmSpec::MlDsaShake256)
+                .signature(Blob::new(vec![0; signature_len]))
+                .send()
+                .await
+                .expect_err("Verify accepted a signature length outside the AWS KMS limits");
+            assert_eq!(
+                error
+                    .as_service_error()
+                    .and_then(ProvideErrorMetadata::code),
+                Some("ValidationException"),
+            );
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires running server"]
     async fn test_should_create_and_describe_key() {
         let client = kms_client();
         let resp = client

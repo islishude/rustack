@@ -1,12 +1,14 @@
 //! KMS key internal representation.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use chrono::{DateTime, Utc};
+use ml_dsa::Seed;
 use rustack_kms_model::types::{
     EncryptionAlgorithmSpec, KeySpec, KeyState, KeyUsageType, MacAlgorithmSpec, OriginType,
     SigningAlgorithmSpec,
 };
+use zeroize::Zeroizing;
 
 /// Internal KMS key representation with metadata and crypto material.
 #[derive(Clone)]
@@ -99,6 +101,13 @@ pub enum KeyMaterial {
         /// Uncompressed public key bytes.
         public_key_der: Vec<u8>,
     },
+    /// ML-DSA key pair.
+    MlDsa {
+        /// Private key seed, zeroized when the last reference is released.
+        seed: Arc<Zeroizing<Seed>>,
+        /// DER-encoded SubjectPublicKeyInfo.
+        public_key_der: Vec<u8>,
+    },
     /// HMAC key.
     Hmac {
         /// Raw HMAC key bytes.
@@ -112,6 +121,7 @@ impl std::fmt::Debug for KeyMaterial {
             Self::Symmetric { .. } => f.write_str("Symmetric(<REDACTED>)"),
             Self::Rsa { .. } => f.write_str("Rsa(<REDACTED>)"),
             Self::Ec { .. } => f.write_str("Ec(<REDACTED>)"),
+            Self::MlDsa { .. } => f.write_str("MlDsa(<REDACTED>)"),
             Self::Hmac { .. } => f.write_str("Hmac(<REDACTED>)"),
         }
     }

@@ -31,7 +31,7 @@ use rustack_kms_model::{
     },
 };
 
-use crate::{ciphertext, key::KeyMaterial};
+use crate::{ciphertext, key::KeyMaterial, ml_dsa};
 
 /// Thread-safe random number generator.
 fn rng() -> &'static SystemRandom {
@@ -66,6 +66,7 @@ pub fn generate_key_material(spec: &KeySpec) -> Result<KeyMaterial, KmsError> {
         KeySpec::EccNistP384 => generate_ec_key(&signature::ECDSA_P384_SHA384_ASN1_SIGNING),
         KeySpec::EccNistP521 => generate_ec_p521_key(),
         KeySpec::EccSecgP256k1 => generate_secp256k1_key(),
+        KeySpec::MlDsa44 | KeySpec::MlDsa65 | KeySpec::MlDsa87 => ml_dsa::generate_key(spec),
         KeySpec::Hmac224 => generate_hmac_key(28),
         KeySpec::Hmac256 => generate_hmac_key(32),
         KeySpec::Hmac384 => generate_hmac_key(48),
