@@ -787,9 +787,7 @@ fn build_parameter_metadata(record: &ParameterRecord) -> ParameterMetadata {
         allowed_pattern: version.and_then(|v| v.allowed_pattern.clone()),
         version: version.map(|v| v.version.cast_signed()),
         tier: version.map(|v| v.tier.as_str().to_owned()),
-        policies: version
-            .map(|v| build_inline_policies(&v.policies))
-            .unwrap_or_default(),
+        policies: version.map_or_default(|v| build_inline_policies(&v.policies)),
         data_type: version.map(|v| v.data_type.clone()),
     }
 }

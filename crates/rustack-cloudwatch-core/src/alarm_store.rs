@@ -136,11 +136,7 @@ impl AlarmStore {
     #[must_use]
     pub fn get_history(&self, alarm_name: Option<&str>) -> Vec<AlarmHistoryItem> {
         match alarm_name {
-            Some(name) => self
-                .history
-                .get(name)
-                .map(|v| v.value().clone())
-                .unwrap_or_default(),
+            Some(name) => self.history.get(name).map_or_default(|v| v.value().clone()),
             None => self
                 .history
                 .iter()
@@ -172,10 +168,7 @@ impl AlarmStore {
     /// Get tags for a resource ARN.
     #[must_use]
     pub fn get_tags(&self, arn: &str) -> Vec<Tag> {
-        self.tags
-            .get(arn)
-            .map(|v| v.value().clone())
-            .unwrap_or_default()
+        self.tags.get(arn).map_or_default(|v| v.value().clone())
     }
 
     /// Find metric alarms monitoring a specific metric.

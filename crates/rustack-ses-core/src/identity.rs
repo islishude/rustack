@@ -368,8 +368,7 @@ impl IdentityStore {
     pub fn list_policy_names(&self, identity: &str) -> Vec<String> {
         self.identities
             .get(identity)
-            .map(|record| record.policies.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|record| record.policies.keys().cloned().collect())
     }
 }
 

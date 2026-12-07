@@ -910,8 +910,7 @@ fn build_metadata(input: &PutObjectInput) -> ObjectMetadata {
     let tagging = input
         .tagging
         .as_deref()
-        .map(parse_tagging_header)
-        .unwrap_or_default();
+        .map_or_default(parse_tagging_header);
 
     let acl = parse_acl(input.acl.as_ref());
 
@@ -952,8 +951,7 @@ fn build_metadata_for_copy(input: &CopyObjectInput) -> ObjectMetadata {
     let tagging = input
         .tagging
         .as_deref()
-        .map(parse_tagging_header)
-        .unwrap_or_default();
+        .map_or_default(parse_tagging_header);
 
     let acl = parse_acl(input.acl.as_ref());
 

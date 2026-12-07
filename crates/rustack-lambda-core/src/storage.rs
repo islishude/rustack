@@ -401,8 +401,7 @@ impl LayerStore {
     pub fn list_versions(&self, name: &str) -> Vec<LayerVersionRecord> {
         self.layers
             .get(name)
-            .map(|r| r.versions.values().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|r| r.versions.values().cloned().collect())
     }
 
     /// List all layers with their latest version.

@@ -159,8 +159,7 @@ impl SubscriptionAttributes {
         let filter_policy = attrs.get("FilterPolicy").cloned();
         let filter_policy_scope = attrs
             .get("FilterPolicyScope")
-            .map(|s| FilterPolicyScope::parse(s))
-            .unwrap_or_default();
+            .map_or_default(|s| FilterPolicyScope::parse(s));
         let raw_message_delivery = attrs
             .get("RawMessageDelivery")
             .is_some_and(|v| v.eq_ignore_ascii_case("true"));

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Match the repository toolchain pin and add musl targets to that toolchain.
-FROM rust:1.99.1-slim AS builder
+FROM rust:1.100.1-slim AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends musl-tools ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src

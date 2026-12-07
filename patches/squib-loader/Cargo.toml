@@ -23,7 +23,6 @@ autoexamples = false
 autotests = false
 autobenches = false
 description = "aarch64 kernel image loader (PE / Image / Image.gz / Image.zst) for squib"
-homepage = "https://github.com/tyrchen/squib"
 documentation = "https://docs.rs/squib-core"
 readme = false
 keywords = [

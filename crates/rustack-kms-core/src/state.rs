@@ -126,16 +126,13 @@ impl KmsStore {
 
     /// List grants for a key.
     pub fn list_grants_for_key(&self, key_id: &str) -> Vec<GrantEntry> {
-        self.key_grants
-            .get(key_id)
-            .map(|grant_ids| {
-                grant_ids
-                    .iter()
-                    .filter_map(|gid| self.grants.get(gid).map(|r| r.value().clone()))
-                    .filter(|g| !g.retired)
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.key_grants.get(key_id).map_or_default(|grant_ids| {
+            grant_ids
+                .iter()
+                .filter_map(|gid| self.grants.get(gid).map(|r| r.value().clone()))
+                .filter(|g| !g.retired)
+                .collect()
+        })
     }
 
     /// List all grants that have the given retiring principal.
@@ -180,7 +177,6 @@ impl KmsStore {
     pub fn get_tags(&self, key_id: &str) -> HashMap<String, String> {
         self.keys
             .get(key_id)
-            .map(|r| r.value().tags.clone())
-            .unwrap_or_default()
+            .map_or_default(|r| r.value().tags.clone())
     }
 }

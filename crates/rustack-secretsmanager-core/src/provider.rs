@@ -545,8 +545,7 @@ impl RustackSecretsManager {
                 kms_key_ids: record
                     .kms_key_id
                     .as_ref()
-                    .map(|k| vec![k.clone()])
-                    .unwrap_or_default(),
+                    .map_or_default(|k| vec![k.clone()]),
             })
             .collect();
 

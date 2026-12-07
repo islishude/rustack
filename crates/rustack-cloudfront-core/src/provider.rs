@@ -1411,8 +1411,7 @@ impl RustackCloudFront {
             .store
             .tags
             .get(arn)
-            .map(|r| r.value().clone())
-            .unwrap_or_default())
+            .map_or_default(|r| r.value().clone()))
     }
 
     // ---------------------------------------------------------------------
