@@ -213,11 +213,7 @@ pub fn is_valid_label(label: &str) -> bool {
 
     // Cannot start with `aws` or `ssm` (case-insensitive).
     let lower = label.to_lowercase();
-    if lower.starts_with("aws") || lower.starts_with("ssm") {
-        return false;
-    }
-
-    true
+    !(lower.starts_with("aws") || lower.starts_with("ssm"))
 }
 
 /// Parse a tier string into a `ParameterTier`.

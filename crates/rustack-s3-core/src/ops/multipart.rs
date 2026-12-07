@@ -94,8 +94,7 @@ impl RustackS3 {
             tagging: input
                 .tagging
                 .as_ref()
-                .map(|t| super::object::parse_tagging_header(t))
-                .unwrap_or_default(),
+                .map_or_default(|t| super::object::parse_tagging_header(t)),
             acl: input
                 .acl
                 .as_ref()
@@ -237,7 +236,7 @@ impl RustackS3 {
         };
 
         // Collect body data.
-        let body_data = input.body.take().map(|b| b.data).unwrap_or_default();
+        let body_data = input.body.take().map_or_default(|b| b.data);
 
         // Validate Content-MD5 if provided.
         if let Some(ref staged) = staged {
@@ -445,10 +444,7 @@ impl RustackS3 {
             .clone();
 
         // Extract the requested part list.
-        let requested_parts = input
-            .multipart_upload
-            .map(|mu| mu.parts)
-            .unwrap_or_default();
+        let requested_parts = input.multipart_upload.map_or_default(|mu| mu.parts);
 
         // Validate parts are in order and exist.
         let mut part_numbers: Vec<u32> = Vec::with_capacity(requested_parts.len());

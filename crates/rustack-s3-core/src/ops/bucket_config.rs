@@ -804,11 +804,7 @@ impl RustackS3 {
                 rule: config.rule.map(|r| ObjectLockRule {
                     default_retention: r.default_retention.map(|dr| {
                         crate::state::bucket::DefaultRetention {
-                            mode: dr
-                                .mode
-                                .as_ref()
-                                .map(|m| m.as_str().to_owned())
-                                .unwrap_or_default(),
+                            mode: dr.mode.as_ref().map_or_default(|m| m.as_str().to_owned()),
                             days: dr.days,
                             years: dr.years,
                         }

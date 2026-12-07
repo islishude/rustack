@@ -934,8 +934,7 @@ mod tests {
             .objects
             .get("key1")
             .and_then(|v| v.first())
-            .map(|v| v.version_id().to_owned())
-            .unwrap_or_default();
+            .map_or_default(|v| v.version_id().to_owned());
 
         let mut obj2 = make_object("key1");
         obj2.size = 222;

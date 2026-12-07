@@ -1925,8 +1925,7 @@ impl RustackApiGatewayV2 {
             .store
             .tags
             .get(&input.resource_arn)
-            .map(|entry| entry.value().clone())
-            .unwrap_or_default();
+            .map_or_default(|entry| entry.value().clone());
         Ok(GetTagsResponse { tags })
     }
 

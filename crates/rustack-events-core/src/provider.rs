@@ -447,8 +447,7 @@ impl RustackEvents {
         let existing_targets = bus
             .rules
             .get(&input.name)
-            .map(|r| r.targets.clone())
-            .unwrap_or_default();
+            .map_or_default(|r| r.targets.clone());
         let existing_created_at = bus.rules.get(&input.name).map(|r| r.created_at.clone());
 
         let state_str = input.state.as_deref().map_or_else(
@@ -467,8 +466,7 @@ impl RustackEvents {
         let tags: HashMap<String, String> = if is_update {
             bus.rules
                 .get(&input.name)
-                .map(|r| r.tags.clone())
-                .unwrap_or_default()
+                .map_or_default(|r| r.tags.clone())
         } else {
             input
                 .tags

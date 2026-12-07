@@ -229,8 +229,7 @@ where
         .headers
         .get(name)
         .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(',').map(|item| T::from(item.trim())).collect())
-        .unwrap_or_default()
+        .map_or_default(|s| s.split(',').map(|item| T::from(item.trim())).collect())
 }
 
 /// Parse an XML body into a typed value, returning an `S3Error` on failure.

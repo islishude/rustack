@@ -134,7 +134,7 @@ pub async fn dispatch_s3_origin(
                     .await
                     .map_err(|error| DataPlaneError::Internal(error.to_string()))?
             } else {
-                let body = out.body.map(|body| body.data).unwrap_or_default();
+                let body = out.body.map_or_default(|body| body.data);
                 if body.len() as u64 > limit {
                     return Err(DataPlaneError::PayloadTooLarge(
                         "S3 origin body exceeds proxy byte budget".to_owned(),
